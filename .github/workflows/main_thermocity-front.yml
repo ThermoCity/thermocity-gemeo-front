@@ -1,7 +1,7 @@
 # Build do front (Vite) e publicação no Azure Web App thermocity.
 # As variáveis VITE_* entram no JavaScript na hora do build: não coloque segredos aqui.
 
-name: Build and deploy front to Azure Web App - thermocity
+name: Build and deploy front to Azure Web App - thermocity-app
 
 on:
   push:
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 env:
-  AZURE_WEBAPP_NAME: 'thermocity'
+  AZURE_WEBAPP_NAME: 'thermocity-app'
 
 jobs:
   build:
@@ -36,11 +36,11 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          VITE_API_TERRITORIO_URL: 'https://thermocity-base-territorial-api-v2.azurewebsites.net'
+          VITE_API_TERRITORIO_URL: 'https://thermocity-base-territorial-api-v3.azurewebsites.net'
           VITE_USE_MOCKS_TERRITORIO: 'false'
           VITE_USE_MOCKS: 'false'      # false = usa as APIs reais de cadastro e clima
-          VITE_API_JAVA_URL: 'https://thermocity-cadastro-api-v2.azurewebsites.net'
-          VITE_API_CLIMA_URL: 'https://thermocity-weather-api-v2.azurewebsites.net'
+          VITE_API_JAVA_URL: 'https://thermocity-cadastro-api-v3.azurewebsites.net'
+          VITE_API_CLIMA_URL: 'https://thermocity-weather-api-v3.azurewebsites.net'
           VITE_API_TIMEOUT_MS: '90000'
 
       - name: Upload artifact for deployment job
