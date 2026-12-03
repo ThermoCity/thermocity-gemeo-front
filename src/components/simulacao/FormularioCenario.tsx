@@ -12,6 +12,7 @@ import {
   type ErrosCenario,
   type FormCenario,
 } from './cenario'
+import { Ajuda } from './Glossario'
 
 interface Props {
   modelos: EstadoDados<ModelosOndaCalor>
@@ -32,6 +33,60 @@ const ROTULO_REFUGIOS: Record<ModoRefugios, string> = {
 
 const icParaTexto = (v: number) => String(v).replace('.', ',')
 
+interface PerguntaPronta {
+  id: string
+  titulo: string
+  nota: string
+  form: FormCenario
+}
+
+/**
+ * Perguntas prontas: rodam com um clique, para quem chega pela primeira vez ver um resultado
+ * antes de precisar entender cada parâmetro. Todas partem da onda real mais quente da A707.
+ */
+function perguntasProntas(modelos: ModeloOndaCalor[]): PerguntaPronta[] {
+  const reais = modelos.filter((m) => m.tipo === 'REAL')
+  if (reais.length === 0) return []
+  const maior = reais.reduce((a, b) => (b.icMaxC > a.icMaxC ? b : a))
+  const base: FormCenario = { ...FORM_INICIAL, modeloId: maior.id, dias: maior.dias.map((d) => icParaTexto(d.icMaxC)) }
+  const resumo = `${maior.dias.length} dias, pico de ${formatar(maior.icMaxC)} °C`
+  const agentes = Number(FORM_INICIAL.agentesPorUbs)
+  const perguntas: PerguntaPronta[] = [
+    {
+      id: 'maior',
+      titulo: 'A onda de calor mais forte já medida em Prudente',
+      nota: `${resumo} · ${agentes} agentes por UBS · todos os refúgios`,
+      form: base,
+    },
+  ]
+  const maisQuente = modelos
+    .filter((m) => m.tipo === 'VARIACAO' && m.inicioEpisodio === maior.inicioEpisodio)
+    .sort((a, b) => b.acrescimoC - a.acrescimoC)[0]
+  if (maisQuente) {
+    perguntas.push({
+      id: 'quente',
+      titulo: `A mesma onda, ${formatar(maisQuente.acrescimoC, 0)} °C mais quente`,
+      nota: 'como ficaria com o clima mais quente',
+      form: { ...base, modeloId: maisQuente.id, dias: maisQuente.dias.map((d) => icParaTexto(d.icMaxC)) },
+    })
+  }
+  perguntas.push({
+    id: 'sem-refugio',
+    titulo: 'A mesma onda sem nenhum refúgio aberto',
+    nota: 'quantos idosos ficariam longe de um lugar fresco',
+    form: { ...base, refugios: 'NENHUM' },
+  })
+  if (agentes > 1) {
+    perguntas.push({
+      id: 'meia-equipe',
+      titulo: 'A mesma onda com metade da equipe',
+      nota: `${Math.max(1, Math.floor(agentes / 2))} agente por UBS em vez de ${agentes}`,
+      form: { ...base, agentesPorUbs: String(Math.max(1, Math.floor(agentes / 2))) },
+    })
+  }
+  return perguntas
+}
+
 /** Formulário do cenário: onda de calor (modelo pronto ou personalizada), refúgios, agentes, fator k e região. */
 export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSimular, totalUbs }: Props) {
   const [form, setForm] = useState<FormCenario>(FORM_INICIAL)
@@ -43,6 +98,15 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
   const lista = modelos.dados?.modelos ?? []
   const maxHistorico = modelos.dados?.maxHistoricoC ?? MAX_HISTORICO_PADRAO
   const episodios = useMemo(() => agruparPorEpisodio(lista), [lista])
+  const perguntas = useMemo(() => perguntasProntas(lista), [lista])
+
+  const rodarPergunta = (p: PerguntaPronta) => {
+    setForm(p.form)
+    setEditarDias(false)
+    const { erros: encontrados, cenario } = validarCenario(p.form)
+    setErrosLocais(encontrados)
+    if (cenario) onSimular({ ...cenario, nome: p.titulo })
+  }
 
   const aplicarModelo = (m: ModeloOndaCalor | undefined) => {
     setForm((f) => (m ? { ...f, modeloId: m.id, dias: m.dias.map((d) => icParaTexto(d.icMaxC)) } : { ...f, modeloId: '' }))
@@ -107,9 +171,28 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
 
   return (
     <form ref={formRef} className="cenario-campos" onSubmit={enviar} noValidate>
+      {perguntas.length > 0 && (
+        <section className="cenario-bloco perguntas-prontas" aria-labelledby="bloco-perguntas">
+          <h3 id="bloco-perguntas">Comece por uma pergunta pronta</h3>
+          <p className="nota-campo">Um clique roda a simulação. Depois dá para ajustar o cenário abaixo.</p>
+          {perguntas.map((p) => (
+            <button key={p.id} type="button" className="pergunta-pronta" onClick={() => rodarPergunta(p)} disabled={enviando}>
+              <strong>{p.titulo}</strong>
+              <span>{p.nota}</span>
+            </button>
+          ))}
+          <p className="ou-monte">ou monte o seu cenário</p>
+        </section>
+      )}
+
       <section className="cenario-bloco" aria-labelledby="bloco-onda">
-        <h3 id="bloco-onda">1. Onda de calor</h3>
-        <p className="nota-campo">Quantos dias e quão quente. Comece por uma onda que já aconteceu em Prudente ou monte a sua.</p>
+        <h3 id="bloco-onda">
+          1. Quão forte é a onda de calor? <Ajuda termo="ic" rotulo="índice de calor" />
+        </h3>
+        <p className="nota-campo">
+          Quantos dias e quão quente. Use uma onda que já aconteceu em Prudente (medida pela estação A707{' '}
+          <Ajuda termo="a707" rotulo="a estação A707" />) ou monte a sua.
+        </p>
         <label>
           <span className="sr-only">Onda de calor</span>
           <select
@@ -122,7 +205,7 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
               <optgroup key={titulo} label={titulo}>
                 {itens.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.tipo === 'REAL' ? 'Como aconteceu' : `+ ${formatar(m.acrescimoC, 0)} °C`} · até NC{m.nivelMaximo}
+                    {m.tipo === 'REAL' ? 'Como aconteceu' : `${formatar(m.acrescimoC, 0)} °C mais quente`} · chega a NC{m.nivelMaximo}
                     {m.diasExtrapolados > 0 ? ' · extrapolação' : ''}
                   </option>
                 ))}
@@ -147,7 +230,13 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
               · pico de {formatar(pico)} °C no dia {diaPico}
             </>
           )}
-          {modeloAtual && <span className="nota-campo"> · {modeloAtual.tipo === 'REAL' ? 'série real da estação INMET A707' : 'variação da onda real'}</span>}
+          {modeloAtual && (
+            <>
+              {' '}
+              · chega a <strong>NC{modeloAtual.nivelMaximo}</strong> <Ajuda termo="nc" rotulo="o nível de calor" />
+              <span className="nota-campo"> · {modeloAtual.tipo === 'REAL' ? 'dias reais da estação A707' : 'a onda real, mais quente'}</span>
+            </>
+          )}
         </p>
 
         <details className="detalhes" open={diasAbertos} onToggle={(e) => setEditarDias(e.currentTarget.open)}>
@@ -200,7 +289,9 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
 
         {extrapolados.length > 0 && (
           <p className="aviso-extrapolacao" role="status">
-            <strong>Acima do máximo histórico da A707 ({formatar(maxHistorico, 2)} °C):</strong>{' '}
+            <strong>
+              Acima do máximo histórico da A707 ({formatar(maxHistorico, 2)} °C) <Ajuda termo="extrapolacao" rotulo="extrapolação" />:
+            </strong>{' '}
             {extrapolados.map((i) => `dia ${i + 1}`).join(', ')}. Esses dias são extrapolação: a estação nunca registrou um
             índice de calor tão alto.
           </p>
@@ -208,8 +299,10 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
       </section>
 
       <section className="cenario-bloco" aria-labelledby="bloco-equipe">
-        <h3 id="bloco-equipe">2. Equipe de busca ativa</h3>
-        <p className="nota-campo">Quantas ligações cada UBS consegue fazer por dia. Quem não for contatado passa para o dia seguinte.</p>
+        <h3 id="bloco-equipe">
+          2. Quantas ligações a equipe consegue fazer? <Ajuda termo="buscaAtiva" rotulo="busca ativa" />
+        </h3>
+        <p className="nota-campo">Em dias de NC3 ou mais, cada UBS liga para os idosos da lista. Quem não for contatado passa para o dia seguinte.</p>
         <div className="cenario-par">
           <label>
             Agentes por UBS
@@ -243,9 +336,12 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
       </section>
 
       <section className="cenario-bloco" aria-labelledby="bloco-refugios">
-        <h3 id="bloco-refugios">3. Refúgios climáticos</h3>
+        <h3 id="bloco-refugios">
+          3. Quais refúgios estariam abertos? <Ajuda termo="refugios" rotulo="refúgio climático" />
+        </h3>
         <p className="nota-campo">
-          Lugares frescos para onde o idoso pode ir. O resultado conta quem fica a mais de 800 m (em linha reta) do refúgio mais próximo.
+          Lugares frescos para onde o idoso pode ir. O resultado conta quem fica a mais de 800 m do refúgio aberto mais próximo{' '}
+          <Ajuda termo="refugio800m" rotulo="o critério de 800 m" />.
         </p>
         <label>
           <span className="sr-only">Refúgios considerados</span>
@@ -260,7 +356,7 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
       </section>
 
       <details className="detalhes cenario-avancado" open={temErroAvancado || undefined}>
-        <summary>Avançado: região, fator k e nome</summary>
+        <summary>Para especialistas: região, fator k e nome</summary>
         <label>
           Região
           <select value={form.distrito} onChange={(e) => atualizar('distrito', e.target.value)} {...props('distrito')}>
@@ -275,7 +371,9 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
         </label>
 
         <label>
-          Fator k (estimativa)
+          <span>
+            Fator k (estimativa) <Ajuda termo="fatorK" rotulo="o fator k" />
+          </span>
           <input
             type="number"
             step="0.05"
@@ -285,9 +383,7 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
             onChange={(e) => atualizar('fatorK', e.target.value)}
             {...props('fatorK')}
           />
-          <span className="nota-campo">
-            Quanto o calor do chão de cada setor (satélite) pesa no calor estimado do bairro. Só muda o mapa de IC estimado; 0,25 é o padrão.
-          </span>
+          <span className="nota-campo">Só muda a camada “IC estimado” do mapa. Na dúvida, deixe 0,25.</span>
           {erros.fatorK && <span id="erro-fatorK" className="erro-campo">{erros.fatorK}</span>}
         </label>
 
@@ -299,7 +395,7 @@ export function FormularioCenario({ modelos, distritos, enviando, errosApi, onSi
 
       <div className="cenario-acoes">
         <button type="submit" className="botao-primario" disabled={enviando}>
-          {enviando ? 'Simulando…' : 'Simular'}
+          {enviando ? 'Simulando…' : 'Simular este cenário'}
         </button>
       </div>
     </form>

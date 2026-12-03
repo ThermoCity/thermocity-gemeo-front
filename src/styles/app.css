@@ -210,7 +210,7 @@ fieldset:disabled .botao-primario { opacity: 0.55; cursor: not-allowed; }
 
 /* PBI 114: resultado no mapa e na linha do tempo */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.seletor-dia { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 6px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; padding: 6px 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); }
+.seletor-dia { display: flex; align-items: center; gap: 6px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; padding: 6px 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); }
 .seletor-dia select { background: var(--superficie); color: var(--texto); border: 1px solid var(--borda); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
 .seletor-dia .botao-icone:disabled { opacity: 0.35; cursor: not-allowed; }
 .seletor-dia-status { font-size: 12px; color: var(--texto-suave); min-width: 90px; }
@@ -310,3 +310,56 @@ fieldset:disabled .botao-primario { opacity: 0.55; cursor: not-allowed; }
 .comparacao-muda ul { margin: 4px 0; padding-left: 18px; }
 .comparacao-dia { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .comparacao-dia select { background: var(--superficie); color: var(--texto); border: 1px solid var(--borda); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; max-width: 100%; }
+
+/* Simulação mais intuitiva: introdução, perguntas prontas, ajuda dos termos, veredito e aviso do mapa */
+.intro-simulacao h2 { font-size: 17px; display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.intro-simulacao p { margin: 0 0 8px; max-width: 900px; }
+.intro-simulacao > summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--destaque); }
+.intro-simulacao[open] > summary { margin-bottom: 8px; }
+.passos-simulacao { list-style: none; counter-reset: passo; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.passos-simulacao li { counter-increment: passo; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 8px 40px; position: relative; border: 1px solid var(--borda); border-radius: 8px; font-size: 13px; }
+.passos-simulacao li::before { content: counter(passo); position: absolute; left: 10px; top: 9px; width: 22px; height: 22px; border-radius: 50%; background: var(--destaque); color: #ffffff; font-weight: 800; font-size: 12px; display: grid; place-items: center; }
+.passos-simulacao li span { color: var(--texto-suave); font-size: 12px; }
+
+.perguntas-prontas { gap: 8px; }
+.pergunta-pronta { display: flex; flex-direction: column; gap: 2px; text-align: left; background: var(--fundo); border: 1px solid var(--borda); border-left: 3px solid var(--destaque); border-radius: 8px; padding: 8px 10px; cursor: pointer; color: var(--texto); }
+.pergunta-pronta:hover { border-color: var(--destaque); }
+.pergunta-pronta:disabled { opacity: 0.6; cursor: progress; }
+.pergunta-pronta strong { font-size: 13px; }
+.pergunta-pronta span { font-size: 12px; color: var(--texto-suave); }
+.ou-monte { margin: 4px 0 0; text-align: center; font-size: 12px; color: var(--texto-suave); text-transform: uppercase; letter-spacing: 0.5px; }
+.cenario-bloco h3 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.ajuda { position: relative; display: inline-flex; vertical-align: middle; }
+.ajuda-botao { width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--texto-suave); background: var(--superficie); color: var(--texto-suave); font: italic 700 11px/1 Georgia, serif; padding: 0; cursor: help; display: grid; place-items: center; }
+.ajuda-botao:hover, .ajuda-aberta .ajuda-botao { border-color: var(--destaque); color: var(--destaque); }
+.ajuda-texto { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); z-index: 20; width: 260px; padding: 8px 10px; border-radius: 8px; background: var(--azul); color: var(--off-white); font-size: 12px; font-weight: 400; line-height: 1.4; text-transform: none; letter-spacing: 0; text-align: left; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); visibility: hidden; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+:root[data-tema='escuro'] .ajuda-texto { background: #0f181c; }
+.ajuda:hover .ajuda-texto, .ajuda-botao:focus-visible + .ajuda-texto, .ajuda-aberta .ajuda-texto { visibility: visible; opacity: 1; }
+/* no painel estreito, a explicação ocupa a largura da linha em que o "i" está, para não sair do painel */
+.painel-cenario .ajuda { position: static; }
+.painel-cenario h3, .painel-cenario .nota-campo, .painel-cenario label > span, .painel-cenario .resumo-onda, .painel-cenario .aviso-extrapolacao { position: relative; }
+.painel-cenario .ajuda-texto { left: 0; right: 0; width: auto; transform: none; }
+
+.veredito { border-radius: 8px; padding: 10px 14px; margin: 4px 0 10px; border-left: 5px solid var(--texto-suave); background: var(--fundo); }
+.veredito > strong { font-size: 17px; }
+.veredito p { margin: 4px 0 0; }
+.veredito-ok { border-left-color: var(--sucesso); }
+.veredito-ok > strong { color: var(--sucesso); }
+.veredito-atencao { border-left-color: #e0a100; }
+.veredito-grave { border-left-color: #c0392b; background: var(--alerta-fundo); }
+.veredito-grave > strong { color: #c0392b; }
+:root[data-tema='escuro'] .veredito-grave > strong { color: #ff8a7a; }
+.como-ler ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+
+.grade-recolhida { grid-template-columns: 1fr; grid-template-rows: auto minmax(480px, 1fr); }
+.grade-recolhida .painel-cenario { overflow: visible; }
+.resumo-cenario { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.resumo-cenario h2 { font-size: 15px; margin-bottom: 2px; }
+.resumo-cenario p { margin: 0; }
+.botao-secundario { background: var(--superficie); color: var(--texto); border: 1px solid var(--texto); border-radius: 8px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+.botao-secundario:hover { border-color: var(--destaque); color: var(--destaque); }
+
+.mapa-aviso { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--borda); background: var(--fundo); font-size: 13px; }
+.mapa-aviso-texto { flex: 1 1 320px; }
+.mapa-aviso .seletor-dia { padding: 0; border: none; box-shadow: none; background: none; }

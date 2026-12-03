@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type WheelEvent } from 'react'
 import type { Servico, SetorFeature, SetorProps } from '../../types'
 import { GRUPOS_SERVICO, ORDEM_GRUPOS, grupoDoServico } from './categoriasServico'
 import { CAMADAS, type DefinicaoCamada } from './escalas'
@@ -18,6 +18,8 @@ interface Props {
   camadaInicial?: string
   /** Linhas a mais na dica do setor ao passar o mouse (ex.: números da simulação no dia). */
   linhasDica?: (p: SetorProps) => string[]
+  /** Frase que explica o que o mapa está mostrando na camada escolhida (aparece sob a barra do mapa). */
+  aviso?: (camada: { id: string; titulo: string }) => ReactNode
 }
 
 const ESCALAS_BARRA = [100, 200, 500, 1000, 2000, 5000, 10000]
@@ -32,6 +34,7 @@ export function MapaSetores({
   camadas = CAMADAS,
   camadaInicial = 'calor',
   linhasDica,
+  aviso,
 }: Props) {
   const [escolhida, setCamada] = useState<string>(camadaInicial)
   // se a camada escolhida deixar de existir (ex.: saiu da simulação), volta para a inicial
@@ -145,6 +148,8 @@ export function MapaSetores({
           <input type="checkbox" checked={mostrarRefugios} onChange={(e) => setMostrarRefugios(e.target.checked)} /> Refúgios
         </label>
       </div>
+
+      {aviso && <div className="mapa-aviso">{aviso({ id: camada, titulo: def.titulo })}</div>}
 
       <div className="mapa-area">
         <svg

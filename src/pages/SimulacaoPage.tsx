@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AvisoServicos } from '../components/mapa/AvisoServicos'
 import { CAMADAS } from '../components/mapa/escalas'
 import { EstadoMapa } from '../components/mapa/EstadoMapa'
@@ -10,10 +10,40 @@ import { camadasComparacao } from '../components/simulacao/comparacao'
 import { errosDaApi, formatar, type ErrosCenario } from '../components/simulacao/cenario'
 import { DetalheSetorSimulado } from '../components/simulacao/DetalheSetorSimulado'
 import { FormularioCenario } from '../components/simulacao/FormularioCenario'
+import { Ajuda } from '../components/simulacao/Glossario'
 import { piorDia, ResultadoSimulacao } from '../components/simulacao/ResultadoSimulacao'
 import { useDados, type EstadoDados } from '../hooks/useDados'
 import { ApiError, api } from '../services'
 import type { CenarioSimulacao, Servico, SetoresGeoJson, SetorSimulado, SimulacaoDetalhe } from '../types'
+
+const REFUGIOS_RESUMO = { TODOS: 'todos os refúgios', PUBLICOS: 'só os refúgios públicos', NENHUM: 'nenhum refúgio' } as const
+
+/** Para que serve a aba e como usar, em três passos (aberto até a primeira simulação). */
+function ComoFunciona() {
+  return (
+    <>
+      <p>
+        Escolha uma onda de calor, a equipe das UBS e os refúgios abertos. O ThermoCity repete a busca ativa dia a dia sobre uma cópia
+        da cidade e mostra quantos idosos ficariam sem ligação, e onde.
+      </p>
+      <ol className="passos-simulacao">
+        <li>
+          <strong>Escolha o cenário</strong>
+          <span>Uma pergunta pronta ou o seu próprio cenário, no painel à esquerda.</span>
+        </li>
+        <li>
+          <strong>Leia o resultado</strong>
+          <span>A resposta numa frase, a linha do tempo e o mapa dia a dia.</span>
+        </li>
+        <li>
+          <strong>Compare</strong>
+          <span>No “E se…?”, mude uma coisa (refúgios, equipe ou calor) e veja a diferença.</span>
+        </li>
+      </ol>
+      <p className="nota-campo">Cenário hipotético com pessoas fictícias: nada aqui altera os dados reais.</p>
+    </>
+  )
+}
 
 interface Props {
   setores: EstadoDados<SetoresGeoJson>
@@ -31,6 +61,8 @@ export function SimulacaoPage({ setores, servicos }: Props) {
   const [erroEnvio, setErroEnvio] = useState<string | null>(null)
   const [errosApi, setErrosApi] = useState<ErrosCenario>({})
   const [resultado, setResultado] = useState<SimulacaoDetalhe | null>(null)
+  // depois de simular, o formulário vira um resumo de uma linha e o mapa ganha a largura toda
+  const [editando, setEditando] = useState(true)
   const resultadoRef = useRef<HTMLDivElement>(null)
 
   // resultado por setor, um dia de cada vez (GET /simulacoes/{id}?dia=N), guardado conforme é visto
@@ -93,6 +125,7 @@ export function SimulacaoPage({ setores, servicos }: Props) {
       vistos[pior] = setoresDoPior
       setSetoresPorDia(vistos)
       setErroDia(null)
+      setEditando(false)
       requestAnimationFrame(() => {
         resultadoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         resultadoRef.current?.querySelector<HTMLElement>('.resultado-simulacao')?.focus({ preventScroll: true })
@@ -128,16 +161,120 @@ export function SimulacaoPage({ setores, servicos }: Props) {
       }
     : undefined
   const setorSel = setores.dados?.features.find((f) => f.id === selecionado)?.properties
+  const recolhido = Boolean(resultado) && !editando
+
+  const seletorDia = resultado && (
+    <div className="seletor-dia" role="group" aria-label="Dia mostrado no mapa">
+      <button type="button" className="botao-icone" onClick={() => verDia(dia - 1)} disabled={dia <= 1} aria-label="Dia anterior">
+        ‹
+      </button>
+      <label>
+        <span className="sr-only">Dia</span>
+        <select value={dia} onChange={(e) => verDia(Number(e.target.value))}>
+          {resultado.dias.map((d) => (
+            <option key={d.dia} value={d.dia}>
+              Dia {d.dia} · NC{d.nivel} · {formatar(d.icMaxC)} °C
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className="botao-icone" onClick={() => verDia(dia + 1)} disabled={dia >= resultado.dias.length} aria-label="Próximo dia">
+        ›
+      </button>
+      <span className="seletor-dia-status" aria-live="polite">
+        {carregandoDia ? 'carregando…' : erroDia ? `erro: ${erroDia}` : diaAtual ? `${diaAtual.pendentes ?? 0} sem contato` : ''}
+      </span>
+    </div>
+  )
+
+  /** O que o mapa está mostrando agora, em uma frase: a camada muda sozinha ao simular e ao comparar. */
+  const avisoMapa = ({ id, titulo }: { id: string; titulo: string }): ReactNode => {
+    let frase: ReactNode
+    if (id.startsWith('dif') && comparacao) {
+      frase = (
+        <>
+          <strong>Comparação A × B no dia {comparacao.dia}.</strong> Cinza-azulado: o cenário B fica melhor que o A naquele setor; laranja: fica pior.
+        </>
+      )
+    } else if (id === 'semContato') {
+      frase = (
+        <>
+          <strong>Resultado do dia {dia}:</strong> quantos idosos de cada setor ficariam sem ligação. Quanto mais escuro, mais gente esperando.
+        </>
+      )
+    } else if (id === 'semRefugio') {
+      frase = (
+        <>
+          <strong>Resultado do dia {dia}:</strong> idosos da lista que moram a mais de 800 m de um refúgio aberto.
+        </>
+      )
+    } else if (id === 'icEstimado') {
+      frase = (
+        <>
+          <strong>Dia {dia}:</strong> calor estimado de cada setor, combinando a onda com o calor da superfície (fator k).
+        </>
+      )
+    } else if (resultado) {
+      frase = (
+        <>
+          <strong>A cidade hoje:</strong> {titulo.toLowerCase()}. Para ver o resultado da simulação, escolha outra camada.
+        </>
+      )
+    } else {
+      frase = (
+        <>
+          <strong>A cidade hoje:</strong> {titulo.toLowerCase()}. Ao simular, o mapa passa a mostrar o resultado do cenário, dia a dia.
+        </>
+      )
+    }
+    return (
+      <>
+        <span className="mapa-aviso-texto">{frase}</span>
+        {seletorDia}
+      </>
+    )
+  }
 
   return (
     <div className="pagina-simulacao">
-      <p className="faixa-simulacao" role="note">
-        Modo simulação: cenários hipotéticos rodam sobre uma cópia da cidade e não alteram os dados reais.
-      </p>
-      <div className="grade-simulacao">
+      {resultado ? (
+        <details className="cartao intro-simulacao">
+          <summary>Como funciona a simulação · cenário hipotético, não altera os dados reais</summary>
+          <ComoFunciona />
+        </details>
+      ) : (
+        <section className="cartao intro-simulacao" aria-labelledby="titulo-intro">
+          <h2 id="titulo-intro">
+            Simulação: as equipes dariam conta de uma onda de calor? <Ajuda termo="buscaAtiva" rotulo="busca ativa" />
+          </h2>
+          <ComoFunciona />
+        </section>
+      )}
+      <div className={`grade-simulacao${recolhido ? ' grade-recolhida' : ''}`}>
         <section className="cartao painel-cenario" aria-labelledby="titulo-cenario">
+          {recolhido && resultado && (
+            <div className="resumo-cenario">
+              <div>
+                <h2 id="titulo-cenario">Cenário simulado: {resultado.nome}</h2>
+                <p className="nota-campo">
+                  {resultado.dias.length} dias, pico de {formatar(Math.max(...resultado.dias.map((d) => d.icMaxC)))} °C ·{' '}
+                  {resultado.cenario.agentesPorUbs} agente(s) × {resultado.cenario.contatosPorAgenteDia} ligações por UBS ·{' '}
+                  {REFUGIOS_RESUMO[resultado.cenario.refugios]} · {resultado.cenario.distrito ? `distrito ${resultado.cenario.distrito}` : 'cidade toda'}
+                </p>
+              </div>
+              <button type="button" className="botao-secundario" onClick={() => setEditando(true)}>
+                Editar o cenário
+              </button>
+            </div>
+          )}
+          <div hidden={recolhido}>
           <header className="cartao-cabecalho">
-            <h2 id="titulo-cenario">Cenário</h2>
+            <h2 id={recolhido ? undefined : 'titulo-cenario'}>Cenário</h2>
+            {resultado && (
+              <button type="button" className="botao-link" onClick={() => setEditando(false)}>
+                Recolher
+              </button>
+            )}
           </header>
           <FormularioCenario
             modelos={modelos}
@@ -152,40 +289,12 @@ export function SimulacaoPage({ setores, servicos }: Props) {
               A simulação não foi enviada: {erroEnvio}
             </p>
           )}
+          </div>
         </section>
         <div className="cartao cartao-mapa">
           <EstadoMapa carregando={setores.carregando} erro={setores.erro} onTentarDeNovo={setores.recarregar} />
           {setores.dados && !setores.carregando && (
             <AvisoServicos erro={servicos.erro} carregando={servicos.carregando} onTentarDeNovo={servicos.recarregar} />
-          )}
-          {resultado && setores.dados && !setores.carregando && (
-            <div className="seletor-dia" role="group" aria-label="Dia mostrado no mapa">
-              <button type="button" className="botao-icone" onClick={() => verDia(dia - 1)} disabled={dia <= 1} aria-label="Dia anterior">
-                ‹
-              </button>
-              <label>
-                <span className="sr-only">Dia</span>
-                <select value={dia} onChange={(e) => verDia(Number(e.target.value))}>
-                  {resultado.dias.map((d) => (
-                    <option key={d.dia} value={d.dia}>
-                      Dia {d.dia} · NC{d.nivel} · {formatar(d.icMaxC)} °C
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="botao-icone"
-                onClick={() => verDia(dia + 1)}
-                disabled={dia >= resultado.dias.length}
-                aria-label="Próximo dia"
-              >
-                ›
-              </button>
-              <span className="seletor-dia-status" aria-live="polite">
-                {carregandoDia ? 'carregando…' : erroDia ? `erro: ${erroDia}` : diaAtual ? `${diaAtual.pendentes ?? 0} sem contato` : ''}
-              </span>
-            </div>
           )}
           {setores.dados && !setores.carregando && (
             <MapaSetores
@@ -204,6 +313,7 @@ export function SimulacaoPage({ setores, servicos }: Props) {
               camadas={camadas}
               camadaInicial={comparacao ? 'difSemContato' : resultado ? 'semContato' : 'calor'}
               linhasDica={linhasDica}
+              aviso={avisoMapa}
             />
           )}
           {resultado && setorSel && (
