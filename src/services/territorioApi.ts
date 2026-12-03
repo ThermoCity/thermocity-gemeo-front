@@ -27,6 +27,7 @@ interface ServicoApi {
   id: string
   nome: string
   tipo: 'UBS' | 'REFUGIO'
+  categoria?: string | null
   revisao: string | null
   lat: number
   lon: number
@@ -41,7 +42,7 @@ interface ServicosDoSetorApi {
 }
 
 const paraServicoProximo = (s: ServicoApi | null): ServicoProximo | null =>
-  s && { id: s.id, nome: s.nome, tipo: s.tipo, revisao: s.revisao, lat: s.lat, lon: s.lon, setorCodigo: s.setorCodigo, distanciaMetros: s.distanciaMetros ?? null }
+  s && { id: s.id, nome: s.nome, tipo: s.tipo, categoria: s.categoria ?? null, revisao: s.revisao, lat: s.lat, lon: s.lon, setorCodigo: s.setorCodigo, distanciaMetros: s.distanciaMetros ?? null }
 
 /** Detalhe de cada setor já consultado (um clique repetido não chama a API de novo; falhas não ficam guardadas). */
 const servicosPorSetor = new Map<string, Promise<ServicosDoSetor>>()
@@ -94,7 +95,16 @@ export const territorioApi = {
 
   servicos: umaVez(async (): Promise<Servico[]> => {
     const dados = await requisitar<ServicoApi[]>(config.apiTerritorioUrl, '/servicos')
-    return dados.map(({ id, nome, tipo, revisao, lat, lon, setorCodigo }) => ({ id, nome, tipo, revisao, lat, lon, setorCodigo }))
+    return dados.map(({ id, nome, tipo, categoria, revisao, lat, lon, setorCodigo }) => ({
+      id,
+      nome,
+      tipo,
+      categoria: categoria ?? null,
+      revisao,
+      lat,
+      lon,
+      setorCodigo,
+    }))
   }),
 
   /** Ondas de calor reais da A707 e as variações +1 °C e +3 °C (a série histórica muda pouco: um pedido por sessão). */

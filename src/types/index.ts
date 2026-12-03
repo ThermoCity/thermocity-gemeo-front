@@ -57,6 +57,8 @@ export interface Servico {
   id: string
   nome: string
   tipo: 'UBS' | 'REFUGIO'
+  /** Categoria da base territorial, ex.: "Templo religioso", "Biblioteca", "Shopping". */
+  categoria: string | null
   revisao: string | null
   lat: number
   lon: number

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react'
 import type { Servico, SetorFeature, SetorProps } from '../../types'
+import { GRUPOS_SERVICO, ORDEM_GRUPOS, grupoDoServico } from './categoriasServico'
 import { CAMADAS, type DefinicaoCamada } from './escalas'
 import { caixaDe, caminhoSetor, METROS_POR_UNIDADE, projetar, type Caixa } from './projecao'
 
@@ -116,7 +117,12 @@ export function MapaSetores({
   const pxBarra = metrosBarra / metrosPorPx
   const traco = vista.w / larguraPx
 
-  const pontos = servicos.filter((s) => (s.tipo === 'UBS' ? mostrarUbs : mostrarRefugios))
+  // Ordem de desenho: refúgios potenciais embaixo, públicos no meio e UBS por cima.
+  const camadaPonto = (s: Servico) => (s.tipo === 'UBS' ? 2 : s.revisao === 'manter' ? 1 : 0)
+  const pontos = servicos
+    .filter((s) => (s.tipo === 'UBS' ? mostrarUbs : mostrarRefugios))
+    .sort((a, b) => camadaPonto(a) - camadaPonto(b))
+  const gruposVisiveis = ORDEM_GRUPOS.filter((g) => pontos.some((s) => grupoDoServico(s) === g))
   const def = camadas[camada]
 
   return (
@@ -170,13 +176,29 @@ export function MapaSetores({
           ))}
           {pontos.map((s) => {
             const [x, y] = projetar(s.lon, s.lat)
-            return s.tipo === 'UBS' ? (
-              <rect key={s.id} x={x - 4 * traco} y={y - 4 * traco} width={8 * traco} height={8 * traco} className="ponto-ubs">
-                <title>{`UBS · ${s.nome}`}</title>
-              </rect>
-            ) : (
-              <circle key={s.id} cx={x} cy={y} r={4 * traco} className={s.revisao === 'manter' ? 'ponto-refugio' : 'ponto-refugio-potencial'}>
-                <title>{`Refúgio ${s.revisao === 'manter' ? 'público' : 'potencial'} · ${s.nome}`}</title>
+            const grupo = GRUPOS_SERVICO[grupoDoServico(s)]
+            if (s.tipo === 'UBS') {
+              const m = 6 * traco // meio lado do quadrado (12 px na tela)
+              const b = 3.5 * traco // braço da cruz
+              return (
+                <g key={s.id} className="ponto-ubs">
+                  <title>{`UBS · ${s.nome}`}</title>
+                  <rect x={x - m} y={y - m} width={2 * m} height={2 * m} rx={2 * traco} style={{ fill: grupo.cor }} />
+                  <path d={`M${x - b} ${y}H${x + b}M${x} ${y - b}V${y + b}`} className="ponto-ubs-cruz" />
+                </g>
+              )
+            }
+            const publico = s.revisao === 'manter'
+            return (
+              <circle
+                key={s.id}
+                cx={x}
+                cy={y}
+                r={(publico ? 7 : 5) * traco}
+                className={publico ? 'ponto-refugio' : 'ponto-refugio-potencial'}
+                style={publico ? { fill: grupo.cor } : { stroke: grupo.cor }}
+              >
+                <title>{`${grupo.rotulo} · refúgio ${publico ? 'público' : 'potencial'} · ${s.nome}`}</title>
               </circle>
             )
           })}
@@ -196,16 +218,18 @@ export function MapaSetores({
               {l.rotulo}
             </span>
           ))}
-          {(mostrarUbs || mostrarRefugios) && <hr />}
-          {mostrarUbs && (
-            <span className="legenda-item">
-              <i className="legenda-ubs" /> UBS
+          {gruposVisiveis.length > 0 && <hr />}
+          {gruposVisiveis.map((g) => (
+            <span key={g} className="legenda-item">
+              <i className={g === 'ubs' ? 'legenda-ubs' : 'legenda-refugio'} style={{ background: GRUPOS_SERVICO[g].cor }} />
+              {GRUPOS_SERVICO[g].rotulo}
             </span>
-          )}
-          {mostrarRefugios && (
+          ))}
+          {mostrarRefugios && gruposVisiveis.some((g) => g !== 'ubs') && (
             <>
+              <hr />
               <span className="legenda-item">
-                <i className="legenda-refugio" /> Refúgio público
+                <i className="legenda-refugio legenda-neutra" /> Refúgio público
               </span>
               <span className="legenda-item">
                 <i className="legenda-refugio-potencial" /> Refúgio potencial
