@@ -1,6 +1,10 @@
 import icone from '../../assets/thermocity-icone.png'
+import { config } from '../../config/env'
 
-/** Barra lateral azul: marca, seção atual e usuário. */
+/**
+ * Barra superior azul: marca, seção atual e usuário.
+ * Sem login (VITE_SEM_LOGIN=true) o usuário é fictício, então o bloco de usuário e o "Sair" ficam ocultos.
+ */
 export function Sidebar({ usuario, onSair }: { usuario: string; onSair: () => void }) {
   return (
     <aside className="sidebar">
@@ -19,13 +23,15 @@ export function Sidebar({ usuario, onSair }: { usuario: string; onSair: () => vo
         </span>
       </nav>
 
-      <div className="sidebar-rodape">
-        <span className="sidebar-usuario">{usuario}</span>
-        <span className="sidebar-papel">Gestor de saúde</span>
-        <button type="button" className="sidebar-sair" onClick={onSair}>
-          Sair
-        </button>
-      </div>
+      {config.loginObrigatorio && (
+        <div className="sidebar-rodape">
+          <span className="sidebar-usuario">{usuario}</span>
+          <span className="sidebar-papel">Gestor de saúde</span>
+          <button type="button" className="sidebar-sair" onClick={onSair}>
+            Sair
+          </button>
+        </div>
+      )}
     </aside>
   )
 }
